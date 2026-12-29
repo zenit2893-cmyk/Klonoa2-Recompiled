@@ -1,0 +1,8 @@
+# Components and source
+
+* [PS2Recomp](https://github.com/ran-j/PS2Recomp/tree/d21b8ac6cdb50e76e9f5417619cc07d5b4b4dac9) under GPL v3. Analyzer, recompiler, runtime source and license in PS2Recomp. The modified runtime is under PAL/host with build-time transformations in launcher/ps2launcher of the source archive.
+* [paraLLEl-GS](https://github.com/Arntzen-Software/parallel-gs/tree/e687f142dfdbe5ce43539528a45496023f74fa2d) under LGPL v3, with the Granite submodule and its dependencies. The replaceable graphics bridge is PAL/native/klgpu.dll. Source changes and the build recipe are in launcher/devperf/klgpu and PAL/gpu of the matching source archive.
+* [raylib 5.5](https://github.com/raysan5/raylib/tree/5.5) under zlib/libpng. Source and license in PAL/raylib.
+* [LLVM-MinGW](https://github.com/mstorsjo/llvm-mingw) UCRT x64 20261215, [CMake](https://cmake.org/) 4.5.2 and [Ninja](https://github.com/ninja-build/ninja) under their respective licenses. See Tools and licenses.
+* [Python](https://www.python.org/) 3.12, [PyInstaller](https://pyinstaller.org/), [Pillow](https://python-pillow.org/), [tomlkit](https://github.com/python-poetry/tomlkit), Tcl/Tk and [Qt for Python](https://code.qt.io/cgit/pyside/pyside-setup.git/) 6.12.1. Qt, PySide6 and Shiboken libraries are dynamically loaded under LGPL v3. The DLLs in _internal may be replaced with compatible builds. [Qt sources](https://download.qt.io/official_releases/qt/).
+* Local game files and generated code derived from a player's ISO are excluded from release archives. Third-party notices and terms remain applicable to their respective components.

@@ -1,0 +1,76 @@
+// Compile with glslc -O --target-env=vulkan1.1 -mfmt=num resolve.comp -o resolve.inc
+// Pull only the active display rectangle out of the paraLLEl-GS sample planes.
+#version 450
+layout(local_size_x=16, local_size_y=8) in;
+layout(set=0, binding=0, std430) readonly buffer Source { uint vram[]; };
+layout(set=0, binding=1, std430) writeonly buffer Scanout { uint image[]; };
+layout(push_constant) uniform Display {
+    uint fbp, fbw, psm, dbx, dby, width, height, scale;
+} d;
+
+const uint plane = 1024u * 1024u;
+
+// GS pages have 32 blocks and eight 32-bit words in each half column.
+// The two halfword formats have different block permutations.
+uint address(uint x, uint y, bool narrow, out uint shift) {
+    uint page = d.fbp + (x >> 6) + (y >> (narrow ? 6 : 5)) * d.fbw;
+    uint bx = x >> (narrow ? 4 : 3);
+    uint by = y >> 3;
+    uint block;
+    if (!narrow)
+        block = (bx & 1u) | (by & 1u) << 1 | (bx & 2u) << 1 |
+                (by & 2u) << 2 | (bx & 4u) << 2;
+    else if (d.psm == 2u)
+        block = (by & 1u) | (bx & 1u) << 1 | (by & 2u) << 1 |
+                (bx & 2u) << 2 | (by & 4u) << 2;
+    else
+        block = (by & 1u) | (bx & 1u) << 1 | (by & 4u) |
+                (by & 2u) << 2 | (bx & 2u) << 3;
+    shift = narrow ? (x & 8u) << 1 : 0u;
+    uint word = (x & 1u) | (y & 1u) << 1 | (x & 6u) << 1 | (y & 6u) << 3;
+    return (page & 511u) * 2048u + block * 64u + word;
+}
+
+uint readPixel(uint addr, uint layer, bool narrow, uint shift) {
+    uint c = vram[addr + layer * plane];
+    if (narrow) {
+        c >>= shift;
+        uint five = (c & 31u) | (c & 992u) << 3 | (c & 31744u) << 6;
+        c = (five << 3) | ((five >> 2) & 0x070707u);
+    }
+    return c | 0xff000000u;
+}
+
+// The ordered square grid uses Morton order, with Y in even bits.
+uint layer(uvec2 sub) {
+    return 2u + (sub.y & 1u) + ((sub.x & 1u) << 1) +
+           ((sub.y & 2u) << 1) + ((sub.x & 2u) << 2);
+}
+
+void main() {
+    uvec2 p = gl_GlobalInvocationID.xy;
+    if (p.x >= d.width || p.y >= d.height) return;
+    uvec2 native = p / d.scale;
+    uvec2 sub = p - native * d.scale;
+    bool narrow = d.psm == 2u || d.psm == 10u;
+    uint shift;
+    uint addr = address(native.x + d.dbx, native.y + d.dby, narrow, shift);
+    // The validity plane is cleared after host transfers and single-rate draws.
+    uint mask = narrow ? 0xffffu : (d.psm == 1u ? 0xffffffu : 0xffffffffu);
+    bool valid = ((vram[addr + plane] >> shift) & mask) == mask;
+    uint color;
+    if (!valid)
+        color = readPixel(addr, 0u, narrow, shift);
+    else if (d.scale == 3u) {
+        // GS supports power-of-two grids. Area resolve the 4x4 grid to 3x3:
+        // each output covers two rows and columns, weighted 3:1 / 2:2 / 1:3.
+        vec2 t = vec2(sub + 1u) * 0.25;
+        vec4 a = unpackUnorm4x8(readPixel(addr, layer(sub), narrow, shift));
+        vec4 b = unpackUnorm4x8(readPixel(addr, layer(sub + uvec2(1,0)), narrow, shift));
+        vec4 c = unpackUnorm4x8(readPixel(addr, layer(sub + uvec2(0,1)), narrow, shift));
+        vec4 e = unpackUnorm4x8(readPixel(addr, layer(sub + uvec2(1,1)), narrow, shift));
+        color = packUnorm4x8(mix(mix(a, b, t.x), mix(c, e, t.x), t.y));
+    } else
+        color = readPixel(addr, layer(sub), narrow, shift);
+    image[p.y * d.width + p.x] = color;
+}
